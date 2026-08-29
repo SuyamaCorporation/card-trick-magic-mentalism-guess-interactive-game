@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>マジック メンタリズム カードトリック</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .card { transition: transform 0.3s ease, box-shadow 0.3s ease; cursor: pointer; }
+  .card:hover { transform: translateY(-4px); box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
+  .card.selected { transform: translateY(-8px); box-shadow: 0 12px 24px rgba(99,102,241,0.6); border-color: #818cf8 !important; }
+  .heart, .diamond { color: #ef4444; }
+  .spade, .club { color: #1f2937; }
+  @keyframes reveal { from{opacity:0;transform:scale(0.8)} to{opacity:1;transform:scale(1)} }
+  .reveal { animation: reveal 0.5s ease; }
+</style>
+</head>
+<body class="bg-gradient-to-br from-green-900 via-gray-900 to-purple-900 min-h-screen text-gray-100 p-4">
+<div class="max-w-2xl mx-auto">
+  <h1 class="text-2xl font-bold text-center text-yellow-400 mb-1">🎩 マジック・メンタリズム</h1>
+  <p class="text-center text-gray-300 text-sm mb-6">数学を使った本格手品を体験しよう</p>
+
+  <!-- トリック選択 -->
+  <div id="trick-select">
+    <div class="grid grid-cols-1 gap-3">
+      <button onclick="startTrick(1)" class="bg-gray-800 hover:bg-gray-700 rounded-xl p-4 text-left transition-colors" aria-label="数字当てトリックを開始">
+        <div class="flex items-center gap-3">
+          <span class="text-3xl">🔮</span>
+          <div>
+            <div class="font-bold text-yellow-400">トリック1: 数字を当てる</div>
+            <div class="text-sm text-gray-400">1〜100の数字を頭で選ぶだけ、5つのYes/No質問で当てます</div>
+          </div>
+        </div>
+      </button>
+      <button onclick="startTrick(2)" class="bg-gray-800 hover:bg-gray-700 rounded-xl p-4 text-left transition-colors" aria-label="カード当てトリックを開始">
+        <div class="flex items-center gap-3">
+          <span class="text-3xl">🃏</span>
+          <div>
+            <div class="font-bold text-yellow-400">トリック2: カードを当てる</div>
+            <div class="text-sm text-gray-400">52枚のカードから1枚選んで、6つのグループ質問で特定します</div>
+          </div>
+        </div>
+      </button>
+      <button onclick="startTrick(3)" class="bg-gray-800 hover:bg-gray-700 rounded-xl p-4 text-left transition-colors" aria-label="1089マジックを開始">
+        <div class="flex items-center gap-3">
+          <span class="text-3xl">🔢</span>
+          <div>
+            <div class="font-bold text-yellow-400">トリック3: 必ず1089になる魔法</div>
+            <div class="text-sm text-gray-400">どんな3桁の数字を選んでも、操作すると必ず1089になる</div>
+          </div>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- トリック実行エリア -->
+  <div id="trick-area" class="hidden">
+    <div class="bg-gray-800 rounded-xl p-6 mb-4">
+      <div id="trick-step" class="min-h-40"></div>
+    </div>
+    <div class="flex gap-3">
+      <button id="btn-yes" onclick="answer(true)" class="hidden flex-1 bg-green-600 hover:bg-green-500 font-bold py-3 rounded-lg" aria-label="はい">✓ はい</button>
+      <button id="btn-no" onclick="answer(false)" class="hidden flex-1 bg-red-700 hover:bg-red-600 font-bold py-3 rounded-lg" aria-label="いいえ">✗ いいえ</button>
+      <button id="btn-next" onclick="nextStep()" class="hidden flex-1 bg-indigo-600 hover:bg-indigo-500 font-bold py-3 rounded-lg" aria-label="次へ">次へ →</button>
+      <button onclick="backToMenu()" class="px-4 bg-gray-700 hover:bg-gray-600 text-white py-3 rounded-lg" aria-label="メニューに戻る">← メニュー</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUITS = ['♠','♥','♦','♣'];
+const RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const SUIT_CLASS = { '♠':'spade', '♥':'heart', '♦':'diamond', '♣':'club' };
+
+function makeDeck() {
+  const d = [];
+  SUITS.forEach(s => RANKS.forEach(r => d.push({ suit: s, rank: r })));
+  return d;
+}
+
+let trickState = {};
+
+function startTrick(n) {
+  document.getElementById('trick-select').classList.add('hidden');
+  document.getElementById('trick-area').classList.remove('hidden');
+  trickState = { trick: n, step: 0 };
+  if (n === 1) initTrick1();
+  else if (n === 2) initTrick2();
+  else initTrick3();
+}
+
+function backToMenu() {
+  document.getElementById('trick-select').classList.remove('hidden');
+  document.getElementById('trick-area').classList.add('hidden');
+  hideButtons();
+}
+
+function showButtons(...ids) {
+  ['btn-yes','btn-no','btn-next'].forEach(id => {
+    document.getElementById(id).classList.toggle('hidden', !ids.includes(id));
+    document.getElementById(id).classList.toggle('flex', ids.includes(id));
+  });
+}
+function hideButtons() { showButtons(); }
+
+// --- トリック1: バイナリ数字当て ---
+function initTrick1() {
+  trickState.range = [1, 100];
+  trickState.low = 1; trickState.high = 100;
+  trickState.questions = 0;
+  renderTrick1();
+}
+
+function renderTrick1() {
+  const mid = Math.floor((trickState.low + trickState.high) / 2);
+  const el = document.getElementById('trick-step');
+  if (trickState.low === trickState.high) {
+    el.innerHTML = '';
+    const div = document.createElement('div');
+    div.className = 'text-center reveal';
+    const h2 = document.createElement('h2');
+    h2.className = 'text-2xl font-bold text-yellow-400 mb-4';
+    h2.textContent = '🎉 あなたの数字は...';
+    const big = document.createElement('div');
+    big.className = 'text-8xl font-bold text-white mb-4';
+    big.textContent = trickState.low;
+    const btn = document.createElement('button');
+    btn.className = 'bg-purple-700 hover:bg-purple-600 px-6 py-2 rounded-lg';
+    btn.textContent = '種明かしを見る';
+    btn.addEventListener('click', showSecret1);
+    div.appendChild(h2);
+    div.appendChild(big);
+    div.appendChild(btn);
+    el.appendChild(div);
+    hideButtons();
+    return;
+  }
+  el.innerHTML = '';
+  const q = document.createElement('div');
+  q.className = 'text-center';
+  const h3 = document.createElement('h3');
+  h3.className = 'text-lg text-gray-300 mb-2';
+  h3.textContent = `質問 ${trickState.questions + 1}`;
+  const p = document.createElement('p');
+  p.className = 'text-2xl font-bold text-white mb-4';
+  p.textContent = `あなたの数字は ${mid} より大きいですか？`;
+  const range = document.createElement('p');
+  range.className = 'text-sm text-gray-500';
+  range.textContent = `（絞り込み範囲: ${trickState.low} 〜 ${trickState.high}）`;
+  q.appendChild(h3);
+  q.appendChild(p);
+  q.appendChild(range);
+  el.appendChild(q);
+  showButtons('btn-yes', 'btn-no');
+}
+
+function answer(isYes) {
+  if (trickState.trick === 1) {
+    const mid = Math.floor((trickState.low + trickState.high) / 2);
+    if (isYes) trickState.low = mid + 1;
+    else trickState.high = mid;
+    trickState.questions++;
+    renderTrick1();
+  } else if (trickState.trick === 2) {
+    if (isYes) trickState.candidateCards = trickState.candidateCards.filter(c => trickState.currentGroup.some(g => g.suit === c.suit && g.rank === c.rank));
+    else trickState.candidateCards = trickState.candidateCards.filter(c => !trickState.currentGroup.some(g => g.suit === c.suit && g.rank === c.rank));
+    trickState.step++;
+    renderTrick2();
+  }
+}
+
+function showSecret1() {
+  const el = document.getElementById('trick-step');
+  el.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'text-sm text-gray-300 space-y-2';
+  const h2 = document.createElement('h2');
+  h2.className = 'text-lg font-bold text-yellow-400 mb-3';
+  h2.textContent = '🔬 種明かし: 二分探索（バイナリサーチ）';
+  const p1 = document.createElement('p');
+  p1.textContent = '毎回「範囲の中央値より大きいか？」を質問することで、探索範囲が半分になります。';
+  const p2 = document.createElement('p');
+  p2.textContent = '100 → 50 → 25 → 13 → 7 → 4（log₂(100) ≈ 7回で特定できます）。';
+  const p3 = document.createElement('p');
+  p3.textContent = 'これはコンピュータサイエンスの基本アルゴリズム「二分探索」です。';
+  div.appendChild(h2);
+  div.appendChild(p1);
+  div.appendChild(p2);
+  div.appendChild(p3);
+  el.appendChild(div);
+  showButtons('btn-next');
+  document.getElementById('btn-next').onclick = backToMenu;
+}
+
+// --- トリック2: カード当て ---
+function initTrick2() {
+  trickState.deck = makeDeck();
+  trickState.candidateCards = [...trickState.deck];
+  trickState.step = 0;
+  renderTrick2Start();
+}
+
+function renderTrick2Start() {
+  const el = document.getElementById('trick-step');
+  el.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'text-center mb-4';
+  const h3 = document.createElement('h3');
+  h3.className = 'text-xl font-bold text-yellow-400 mb-3';
+  h3.textContent = '頭の中でカードを1枚選んでください';
+  const grid = document.createElement('div');
+  grid.className = 'grid grid-cols-13 gap-1 max-h-48 overflow-y-auto';
+  trickState.deck.slice(0, 13).forEach(c => {
+    const card = document.createElement('div');
+    card.className = `card bg-white text-sm rounded p-1 text-center border-2 border-gray-300 ${SUIT_CLASS[c.suit]}`;
+    card.textContent = c.suit + c.rank;
+    grid.appendChild(card);
+  });
+  const note = document.createElement('p');
+  note.className = 'text-sm text-gray-400 mt-3';
+  note.textContent = '選んだら「次へ」を押してください（実際には言わないで！）';
+  div.appendChild(h3);
+  div.appendChild(grid);
+  div.appendChild(note);
+  el.appendChild(div);
+  showButtons('btn-next');
+  document.getElementById('btn-next').onclick = () => { trickState.step = 0; renderTrick2(); };
+}
+
+function renderTrick2() {
+  if (trickState.candidateCards.length <= 1 || trickState.step >= 6) {
+    showRevealTrick2();
+    return;
+  }
+  const half = Math.ceil(trickState.candidateCards.length / 2);
+  trickState.currentGroup = trickState.candidateCards.slice(0, half);
+  const el = document.getElementById('trick-step');
+  el.innerHTML = '';
+  const div = document.createElement('div');
+  const h3 = document.createElement('h3');
+  h3.className = 'text-lg font-bold text-gray-300 mb-3';
+  h3.textContent = `質問${trickState.step + 1}: このグループにあなたのカードはありますか？`;
+  div.appendChild(h3);
+  const grid = document.createElement('div');
+  grid.className = 'flex flex-wrap gap-1 mb-3';
+  trickState.currentGroup.forEach(c => {
+    const span = document.createElement('span');
+    span.className = `inline-block bg-white rounded px-1 text-sm font-bold ${SUIT_CLASS[c.suit]}`;
+    span.textContent = c.suit + c.rank;
+    grid.appendChild(span);
+  });
+  div.appendChild(grid);
+  el.appendChild(div);
+  showButtons('btn-yes', 'btn-no');
+}
+
+function showRevealTrick2() {
+  const card = trickState.candidateCards[0] || { suit: '?', rank: '?' };
+  const el = document.getElementById('trick-step');
+  el.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'text-center reveal';
+  const h2 = document.createElement('h2');
+  h2.className = 'text-2xl font-bold text-yellow-400 mb-4';
+  h2.textContent = 'あなたのカードは...';
+  const cardEl = document.createElement('div');
+  cardEl.className = `text-7xl font-bold mb-4 ${SUIT_CLASS[card.suit]}`;
+  cardEl.style.cssText = 'background:white;display:inline-block;padding:16px 24px;border-radius:12px;';
+  cardEl.textContent = card.suit + card.rank;
+  const btn = document.createElement('button');
+  btn.className = 'block mx-auto mt-4 bg-purple-700 hover:bg-purple-600 px-6 py-2 rounded-lg text-white';
+  btn.textContent = '種明かしを見る';
+  btn.addEventListener('click', () => {
+    const sec = document.createElement('div');
+    sec.className = 'mt-4 text-sm text-gray-300';
+    const h3 = document.createElement('h3');
+    h3.className = 'text-yellow-400 font-bold mb-2';
+    h3.textContent = '🔬 種明かし: 二分探索の応用';
+    const p = document.createElement('p');
+    p.textContent = '52枚のカードも毎回半分に絞ることで、log₂(52)≈6回の質問で特定できます。各質問でカードの集合を半分に分けるだけです。';
+    sec.appendChild(h3);
+    sec.appendChild(p);
+    div.appendChild(sec);
+  });
+  div.appendChild(h2);
+  div.appendChild(cardEl);
+  div.appendChild(btn);
+  el.appendChild(div);
+  hideButtons();
+}
+
+// --- トリック3: 1089マジック ---
+let trick3step = 0;
+let userNumber = 0;
+function initTrick3() {
+  trick3step = 0;
+  renderTrick3();
+}
+
+function renderTrick3() {
+  const steps = [
+    {
+      title: 'ステップ1: 3桁の数字を選んでください',
+      content: () => {
+        const el = document.createElement('div');
+        const p = document.createElement('p');
+        p.className = 'text-gray-300 mb-2';
+        p.textContent = '条件: 最初と最後の桁が2以上違う数（例: 153, 742, 891）';
+        const input = document.createElement('input');
+        input.type = 'number'; input.id = 'trick3-input'; input.min = '100'; input.max = '999';
+        input.placeholder = '100〜999';
+        input.className = 'w-full text-center text-2xl bg-gray-700 rounded p-3 mt-2 text-white focus:outline-none focus:ring-2 focus:ring-yellow-400';
+        input.setAttribute('aria-label', '3桁の数字を入力');
+        el.appendChild(p);
+        el.appendChild(input);
+        return el;
+      },
+      action: () => {
+        const v = parseInt(document.getElementById('trick3-input').value);
+        if (!v || v < 100 || v > 999) { alert('100〜999の3桁を入力してください'); return false; }
+        const s = String(v).padStart(3, '0');
+        if (Math.abs(parseInt(s[0]) - parseInt(s[2])) < 2) { alert('最初と最後の桁の差が2以上の数を選んでください'); return false; }
+        userNumber = v;
+        return true;
+      }
+    },
+    {
+      title: 'ステップ2: 数字の桁を逆にしてください',
+      content: () => {
+        const el = document.createElement('div');
+        const s = String(userNumber).padStart(3, '0');
+        const rev = parseInt(s.split('').reverse().join(''));
+        const p1 = document.createElement('p');
+        p1.className = 'text-gray-300 mb-2';
+        p1.textContent = `あなたの数: ${userNumber}`;
+        const p2 = document.createElement('p');
+        p2.className = 'text-2xl font-bold text-white';
+        p2.textContent = `逆にした数: ${rev}`;
+        el.appendChild(p1);
+        el.appendChild(p2);
+        return el;
+      }
+    },
+    {
+      title: 'ステップ3: 大きい方から小さい方を引いてください',
+      content: () => {
+        const el = document.createElement('div');
+        const s = String(userNumber).padStart(3, '0');
+        const rev = parseInt(s.split('').reverse().join(''));
+        const big = Math.max(userNumber, rev);
+        const small = Math.min(userNumber, rev);
+        const diff = big - small;
+        const p1 = document.createElement('p');
+        p1.className = 'text-2xl font-bold text-white mb-2';
+        p1.textContent = `${big} - ${small} = ${diff}`;
+        el.appendChild(p1);
+        return el;
+      }
+    },
+    {
+      title: 'ステップ4: その答えをまた逆にして足してください',
+      content: () => {
+        const el = document.createElement('div');
+        const s = String(userNumber).padStart(3, '0');
+        const rev = parseInt(s.split('').reverse().join(''));
+        const big = Math.max(userNumber, rev);
+        const small = Math.min(userNumber, rev);
+        const diff = big - small;
+        const diffRev = parseInt(String(diff).padStart(3, '0').split('').reverse().join(''));
+        const p1 = document.createElement('p');
+        p1.className = 'text-xl text-gray-300 mb-2';
+        p1.textContent = `${diff} + ${diffRev} = ?`;
+        el.appendChild(p1);
+        return el;
+      }
+    },
+    {
+      title: '答えは...必ず 1089 ！',
+      content: () => {
+        const el = document.createElement('div');
+        el.className = 'text-center reveal';
+        const big = document.createElement('div');
+        big.className = 'text-8xl font-bold text-yellow-400 mb-4';
+        big.textContent = '1089';
+        const p = document.createElement('p');
+        p.className = 'text-gray-300 mb-2';
+        p.textContent = 'どんな3桁の数字を選んでも、必ず1089になります！';
+        const btn = document.createElement('button');
+        btn.className = 'bg-purple-700 hover:bg-purple-600 px-6 py-2 rounded-lg text-white mt-4';
+        btn.textContent = '数学的な説明を見る';
+        btn.addEventListener('click', () => {
+          const sec = document.createElement('div');
+          sec.className = 'mt-4 text-sm text-gray-300 text-left';
+          const h3 = document.createElement('h3');
+          h3.className = 'text-yellow-400 font-bold mb-2';
+          h3.textContent = '🔬 種明かし: 1089の魔法';
+          const p2 = document.createElement('p');
+          p2.textContent = 'abc = 100a+10b+c とすると、逆順は cba = 100c+10b+a。差は 99|a-c|。|a-c|は1〜9なので差は 99〜891 で末尾は必ず0か9。再度反転して足すと必ず 1089 になることを代数的に証明できます。';
+          sec.appendChild(h3);
+          sec.appendChild(p2);
+          el.appendChild(sec);
+        });
+        el.appendChild(big);
+        el.appendChild(p);
+        el.appendChild(btn);
+        return el;
+      }
+    }
+  ];
+
+  const step = steps[trick3step];
+  const el = document.getElementById('trick-step');
+  el.innerHTML = '';
+  const h2 = document.createElement('h2');
+  h2.className = 'text-xl font-bold text-yellow-400 mb-4';
+  h2.textContent = step.title;
+  el.appendChild(h2);
+  el.appendChild(step.content());
+
+  if (trick3step < steps.length - 1) {
+    showButtons('btn-next');
+    document.getElementById('btn-next').onclick = () => {
+      if (trick3step === 0 && step.action && !step.action()) return;
+      trick3step++;
+      renderTrick3();
+    };
+  } else {
+    showButtons('btn-next');
+    document.getElementById('btn-next').onclick = backToMenu;
+    document.getElementById('btn-next').textContent = 'メニューへ';
+  }
+}
+
+function nextStep() {} // handled per-trick
+</script>
+</body>
+</html>
